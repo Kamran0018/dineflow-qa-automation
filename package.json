@@ -1,0 +1,16 @@
+{
+  "name": "dineflow-qa-automation",
+  "version": "1.0.0",
+  "description": "Playwright TypeScript QA Automation Suite for DineFlow (restro)",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^22.0.0",
+    "dotenv": "^16.4.5"
+  }
+}

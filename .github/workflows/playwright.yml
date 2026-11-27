@@ -1,0 +1,89 @@
+name: DineFlow Playwright QA Tests
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  playwright-tests:
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout QA Automation Suite
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 for DineFlow
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Obtain DineFlow Application
+        run: |
+          if [ ! -d "restro" ]; then
+            git clone https://github.com/Kamran0018/Restaurant-Manager-django.git restro
+          fi
+
+      - name: Install Python dependencies & migrate database
+        working-directory: restro
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python manage.py migrate
+
+      - name: Seed local CI test customer account
+        working-directory: restro
+        run: |
+          python manage.py shell -c "
+          from accounts.models import User
+          if not User.objects.filter(username='citestuser').exists():
+              u = User.objects.create_user(username='citestuser', email='citest@example.local', password='CIPassword@123')
+              u.first_name = 'CI'
+              u.last_name = 'Customer'
+              u.role = User.Role.CUSTOMER
+              u.save()
+              print('Seeded CI test customer')
+          "
+
+      - name: Start DineFlow Django server in background
+        working-directory: restro
+        run: |
+          python manage.py runserver 127.0.0.1:8000 &
+          # Wait for server to be responsive
+          for i in {1..30}; do
+            if curl -s http://127.0.0.1:8000/ > /dev/null; then
+              echo "DineFlow is up and running!"
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium browser & dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright test suite
+        env:
+          BASE_URL: http://127.0.0.1:8000
+          TEST_USER_USERNAME: citestuser
+          TEST_USER_PASSWORD: CIPassword@123
+        run: npx playwright test
+
+      - name: Upload Playwright HTML Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
